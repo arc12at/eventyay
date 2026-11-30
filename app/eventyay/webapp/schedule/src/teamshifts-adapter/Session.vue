@@ -108,7 +108,6 @@ import {
 	getCurrentUserId,
 	getCurrentUserName,
 	getCanManageShifts,
-	getCanSelfSignup,
 	getEventRoles,
 	getShiftTrackColor,
 	getShiftActionEmails,
@@ -123,7 +122,6 @@ import {
 	assignmentsUrl,
 	membersUrl,
 	getErrorMessage,
-	hasShiftStarted,
 } from './index'
 
 export default {
@@ -235,12 +233,6 @@ export default {
 		},
 		canManageShifts () {
 			return getCanManageShifts(this.scheduleData)
-		},
-		canSelfSignup () {
-			return getCanSelfSignup(this.scheduleData, this.now)
-		},
-		hasStarted () {
-			return hasShiftStarted(this.session, this.now)
 		},
 		eventRoles () {
 			return getEventRoles(this.scheduleData)
@@ -371,7 +363,6 @@ export default {
 		},
 		canClaimRole (role) {
 			if (!this.currentUserId) return false
-			if (!this.canSelfSignup || this.hasStarted) return false
 			if (role.is_restricted) return false
 			if (this.isRoleFull(role)) return false
 			if (this.myAssignedRoleId) return false

@@ -17,7 +17,6 @@
 		:onHomeServer="onHomeServer",
 		:disableAutoScroll="disableAutoScroll",
 		:forceScrollDay="forceScrollDay",
-		:pendingGoToNow="pendingGoToNow",
 		:density="density",
 		:timeDensityMinutes="timeDensityMinutes"
 		@changeDay="$emit('changeDay', $event)",
@@ -53,7 +52,6 @@ export default {
 			default: false,
 		},
 		disableAutoScroll: Boolean,
-		pendingGoToNow: Boolean,
 		forceScrollDay: { type: Number, default: 0 },
 		density: {
 			type: String,
@@ -120,10 +118,10 @@ export default {
 		}
 	},
 	methods: {
-		scrollToNow(opts) {
+		scrollToNow() {
 			const grids = this.$refs.gridSchedules || []
 			for (const grid of grids) {
-				grid?.scrollToNow?.(opts)
+				grid?.scrollToNow?.()
 			}
 		}
 	},

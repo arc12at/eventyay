@@ -8,7 +8,6 @@ import string
 from collections import Counter
 from datetime import datetime, time, timedelta
 from decimal import Decimal
-from functools import partial
 from typing import Any, Dict, List, Union
 
 import dateutil
@@ -213,7 +212,6 @@ class Order(LockModel, LoggedModel):
     require_approval = models.BooleanField(default=False)
     sales_channel = models.CharField(max_length=190, default='web')
     email_known_to_work = models.BooleanField(default=False, verbose_name=_('E-mail address verified'))
-    is_anonymized = models.BooleanField(default=False)
 
     objects = ScopedManager(SecureOrderQuerySet.as_manager().__class__, organizer='event__organizer')
 
@@ -950,7 +948,7 @@ class Order(LockModel, LoggedModel):
         Returns True if a user with this email is allowed to modify the order,
         based on the event's 'allow_modifications' setting.
         """
-        if self.is_anonymized or not self.can_modify_answers or not email:
+        if not self.can_modify_answers or not email:
             return False
 
         setting = self.event.settings.allow_modifications
@@ -2904,10 +2902,17 @@ class RevokedTicketSecret(models.Model):
 
 
 @receiver(post_delete, sender=CachedTicket)
-@receiver(post_delete, sender=CachedCombinedTicket)
-def delete_cached_ticket_file(sender, instance, **kwargs):
+def cachedticket_delete(sender, instance, **kwargs):
     if instance.file:
-        transaction.on_commit(partial(instance.file.delete, save=False), robust=True)
+        # Pass false so FileField doesn't save the model.
+        instance.file.delete(False)
+
+
+@receiver(post_delete, sender=CachedCombinedTicket)
+def cachedcombinedticket_delete(sender, instance, **kwargs):
+    if instance.file:
+        # Pass false so FileField doesn't save the model.
+        instance.file.delete(False)
 
 
 @receiver(post_delete, sender=QuestionAnswer)

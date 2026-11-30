@@ -419,11 +419,6 @@ urlpatterns = [
                                 speaker.SpeakerToggleFeatured.as_view(),
                                 name='speakers.featured',
                             ),
-                            path(
-                                'voucher/cancel',
-                                speaker.SpeakerVoucherCancelView.as_view(),
-                                name='speakers.voucher.cancel',
-                            ),
                         ]
                     ),
                 ),

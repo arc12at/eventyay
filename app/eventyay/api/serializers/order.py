@@ -1250,7 +1250,7 @@ class OrderCreateSerializer(I18nAwareModelSerializer):
             ia = None
 
         lockfn = self.context['event'].lock
-        if simulate or self.context.get('event_locked'):
+        if simulate:
             lockfn = NoLockManager
         with lockfn() as now_dt:
             free_seats = set()

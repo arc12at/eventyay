@@ -23,10 +23,6 @@ class MenuItem(TypedDict, total=False):
     children: list['MenuItem']
 
 
-# Pages opened from the event danger zone. They keep "Event settings" open and "General" highlighted in the sidebar.
-EVENT_SETTINGS_SUBPAGE_URL_NAMES = ('event.anonymize', 'event.retention', 'event.orders.invoice_downloads')
-
-
 def get_global_navigation(request: HttpRequest) -> List[MenuItem]:
     """Generate navigation items for global."""
     url = request.resolver_match
@@ -280,7 +276,7 @@ def get_event_navigation(request: HttpRequest, event: Event) -> list[MenuItem]:
                     },
                 ),
                 'active': (
-                    url.url_name in ('event.update', 'event.clone', *EVENT_SETTINGS_SUBPAGE_URL_NAMES)
+                    url.url_name in ('event.update', 'event.clone')
                     or url.url_name.startswith('event.gmail.')
                 ),
             }
