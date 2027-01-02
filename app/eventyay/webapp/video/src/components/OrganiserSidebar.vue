@@ -39,20 +39,20 @@ aside.c-organiser-sidebar(
 							:to="{name: 'admin:rooms:index'}",
 							active-class="nav-link-parent",
 							exact-active-class="nav-link-parent",
+							:class="{active: $route.name === 'admin:rooms:index'}",
 							@click="onNavClick"
 						)
 							span.fa.mdi.mdi-door-open(aria-hidden="true")
 							span.sidebar-text {{ $t('Rooms & Stages') }}
-						button.arrow-btn(type="button", :aria-expanded="String(openFolds.rooms)", @click.stop="toggleFold('rooms')")
+						button.arrow-btn(
+							type="button",
+							:aria-expanded="String(openFolds.rooms)",
+							:aria-label="$t('Rooms & Stages')",
+							@click.stop="toggleFold('rooms')"
+						)
 							i.fa.fa-angle-down(aria-hidden="true")
 					transition(name="fold")
 						.nav-sub-list(v-show="openFolds.rooms")
-							router-link.nav-link.nav-link-second-level(
-								:to="{name: 'admin:rooms:index'}",
-								:class="{active: $route.name === 'admin:rooms:index'}",
-								@click="onNavClick"
-							)
-								span {{ $t('All Rooms') }}
 							router-link.nav-link.nav-link-second-level(
 								v-for="room of individualRooms",
 								:key="room.id",
@@ -81,20 +81,20 @@ aside.c-organiser-sidebar(
 							:to="{name: 'admin:chat:index'}",
 							active-class="nav-link-parent",
 							exact-active-class="nav-link-parent",
+							:class="{active: $route.name === 'admin:chat:index'}",
 							@click="onNavClick"
 						)
 							span.fa.mdi.mdi-chat-processing-outline(aria-hidden="true")
 							span.sidebar-text {{ $t('Chat rooms') }}
-						button.arrow-btn(type="button", :aria-expanded="String(openFolds.chat)", @click.stop="toggleFold('chat')")
+						button.arrow-btn(
+							type="button",
+							:aria-expanded="String(openFolds.chat)",
+							:aria-label="$t('Chat rooms')",
+							@click.stop="toggleFold('chat')"
+						)
 							i.fa.fa-angle-down(aria-hidden="true")
 					transition(name="fold")
 						.nav-sub-list(v-show="openFolds.chat")
-							router-link.nav-link.nav-link-second-level(
-								:to="{name: 'admin:chat:index'}",
-								:class="{active: $route.name === 'admin:chat:index'}",
-								@click="onNavClick"
-							)
-								span {{ $t('All Channels') }}
 							router-link.nav-link.nav-link-second-level(
 								v-for="channel of individualChannels",
 								:key="channel.id",
@@ -114,20 +114,20 @@ aside.c-organiser-sidebar(
 							:to="{name: 'admin:kiosks:index'}",
 							active-class="nav-link-parent",
 							exact-active-class="nav-link-parent",
+							:class="{active: $route.name === 'admin:kiosks:index'}",
 							@click="onNavClick"
 						)
 							span.fa.mdi.mdi-monitor-dashboard(aria-hidden="true")
 							span.sidebar-text {{ $t('Kiosks') }}
-						button.arrow-btn(type="button", :aria-expanded="String(openFolds.kiosks)", @click.stop="toggleFold('kiosks')")
+						button.arrow-btn(
+							type="button",
+							:aria-expanded="String(openFolds.kiosks)",
+							:aria-label="$t('Kiosks')",
+							@click.stop="toggleFold('kiosks')"
+						)
 							i.fa.fa-angle-down(aria-hidden="true")
 					transition(name="fold")
 						.nav-sub-list(v-show="openFolds.kiosks")
-							router-link.nav-link.nav-link-second-level(
-								:to="{name: 'admin:kiosks:index'}",
-								:class="{active: $route.name === 'admin:kiosks:index'}",
-								@click="onNavClick"
-							)
-								span {{ $t('All Kiosks') }}
 							router-link.nav-link.nav-link-second-level(
 								v-for="kiosk of individualKiosks",
 								:key="kiosk.id",
@@ -142,12 +142,16 @@ aside.c-organiser-sidebar(
 
 				//- 5. Direct Messages (collapsible, hidden if direct_messaging is disabled)
 				li.nav-fold(v-if="(hasPermission('world:chat.direct') || isAdminMode) && liveFeatures.direct_messaging")
-					.has-children
-						span.nav-link.nav-link-inner(@click="toggleFold('dms')")
-							span.fa.mdi.mdi-account-multiple-outline(aria-hidden="true")
-							span.sidebar-text {{ $t('Direct Messages') }}
-						button.arrow-btn(type="button", :aria-expanded="String(openFolds.dms)", @click.stop="toggleFold('dms')")
-							i.fa.fa-angle-down(aria-hidden="true")
+					button.nav-link.nav-link-inner(
+						type="button",
+						:aria-expanded="String(openFolds.dms)",
+						:aria-label="$t('Direct Messages')",
+						@click="toggleFold('dms')"
+					)
+						span.fa.mdi.mdi-account-multiple-outline(aria-hidden="true")
+						span.sidebar-text {{ $t('Direct Messages') }}
+						span.fold-arrow(aria-hidden="true")
+							i.fa.fa-angle-down
 					transition(name="fold")
 						.nav-sub-list(v-show="openFolds.dms")
 							router-link.nav-link.nav-link-second-level.nav-link-dm(
@@ -158,7 +162,8 @@ aside.c-organiser-sidebar(
 								@click="onNavClick"
 							)
 								span.mdi(aria-hidden="true", :class="call && call.channel === channel.id ? 'mdi-video-outline' : 'mdi-account-outline'")
-								span {{ getDMChannelName(channel) }}
+								span.dm-name {{ getDMChannelName(channel) }}
+								span.notifications(v-if="getUnreadCount(channel.id)") {{ getUnreadBadge(channel.id) }}
 							button.nav-link.nav-link-second-level.nav-link-add(type="button", @click.prevent="showDMCreationPrompt = true; onNavClick()")
 								span.mdi.mdi-plus(aria-hidden="true")
 								span {{ $t('New Message') }}
@@ -168,12 +173,6 @@ aside.c-organiser-sidebar(
 					router-link.nav-link(:to="{name: 'admin:users'}", @click="onNavClick")
 						span.fa.mdi.mdi-account-multiple-outline(aria-hidden="true")
 						span.sidebar-text {{ $t('Users') }}
-
-				//- 7. Announcements
-				li(v-if="(hasPermission('world:announce') || isAdminMode) && Boolean(liveFeatures.announcements)")
-					router-link.nav-link(:to="{name: 'admin:announcements'}", @click="onNavClick")
-						span.fa.mdi.mdi-bullhorn-outline(aria-hidden="true")
-						span.sidebar-text {{ $t('Announcements') }}
 
 				//- 8. Reports
 				li(v-if="hasPermission('world:graphs') || isAdminMode")
@@ -365,8 +364,15 @@ export default {
 				this.$emit('close')
 			}
 		},
+		getUnreadCount(channelId) {
+			return this.notificationCount ? this.notificationCount(channelId) : 0
+		},
+		getUnreadBadge(channelId) {
+			const count = this.getUnreadCount(channelId)
+			return count > 99 ? '99+' : count
+		},
 		hasUnreadMessages(channelId) {
-			return this.notificationCount ? this.notificationCount(channelId) > 0 : false
+			return this.getUnreadCount(channelId) > 0
 		},
 		getDMChannelName(channel) {
 			return this.$store.getters['chat/directMessageChannelName'](channel) || this.$t('Unknown User')
@@ -426,7 +432,7 @@ export default {
 		transform: translateX(0)
 		box-shadow: none
 
-		&.sidebar-collapsed:not(:hover)
+		&.sidebar-collapsed:not(:hover):not(:focus-within)
 			width: 45px
 
 			.startpage-sidebar-context
@@ -441,9 +447,11 @@ export default {
 					display: none
 				.nav-fold
 					.arrow-btn,
+					.fold-arrow,
 					.nav-sub-list
 						display: none
 
+		&.sidebar-collapsed:focus-within,
 		&.sidebar-collapsed:hover
 			width: 250px
 			box-shadow: 2px 0 8px rgba(0, 0, 0, 0.15)
@@ -458,6 +466,9 @@ export default {
 
 			.arrow-btn
 				display: flex
+
+			.fold-arrow
+				display: inline-flex
 
 			.nav-sub-list
 				display: flex
@@ -494,11 +505,15 @@ export default {
 			box-sizing: border-box
 			white-space: nowrap
 			overflow: hidden
+			transition: background-color 0.15s ease, color 0.15s ease
 
 			&:hover, &:focus
 				background-color: var(--color-grey-pale, #eeeeee)
 				color: var(--color-primary-text-dark, #145a8c)
 				text-decoration: none
+
+				.context-icon-badge
+					background-color: var(--color-primary-text-dark, #145a8c)
 
 		.context-icon-badge
 			width: 32px
@@ -512,6 +527,7 @@ export default {
 			flex-shrink: 0
 			margin-right: 0
 			font-size: 18px
+			transition: background-color 0.15s ease
 
 		.context-indicator
 			display: flex
@@ -523,7 +539,7 @@ export default {
 			white-space: nowrap
 
 		.context-name
-			color: var(--color-primary, #2185d0)
+			color: inherit
 			display: block
 			font-size: 15px
 			font-weight: 600
@@ -611,8 +627,14 @@ export default {
 				color: var(--color-primary-text-dark, #145a8c)
 				text-decoration: none
 
-			&:focus, &:focus-visible
+			&:focus
 				outline: none
+
+			&:focus-visible
+				background-color: var(--color-grey-pale, #eeeeee)
+				color: var(--color-primary-text-dark, #145a8c)
+				outline: 2px solid var(--color-primary-text-dark, #145a8c)
+				outline-offset: -2px
 
 			&.active, &.router-link-exact-active
 				background-color: var(--color-grey-pale, #eeeeee)
@@ -630,6 +652,17 @@ export default {
 				align-items: stretch
 				width: 100%
 				min-width: 0
+				transition: background-color 0.15s ease
+
+				&:hover,
+				&:has(> .nav-link-inner.active),
+				&:has(> .nav-link-inner:focus-visible),
+				&:has(> .arrow-btn:focus-visible)
+					background-color: var(--color-grey-pale, #eeeeee)
+
+					.nav-link-inner,
+					.arrow-btn
+						color: var(--color-primary-text-dark, #145a8c)
 
 				.nav-link-inner
 					flex: 1 1 0
@@ -638,12 +671,15 @@ export default {
 					border: none
 					border-radius: 0
 
-					&:focus, &:focus-visible,
-					&.active, &.router-link-exact-active, &.router-link-active, &.nav-link-parent
+					&,
+					&:hover,
+					&:focus-visible,
+					&.active,
+					&.router-link-exact-active
 						background-color: transparent
-						color: var(--color-primary, #2185d0)
+
+					&.nav-link-parent:not(.active)
 						font-weight: normal
-						outline: none
 
 				.arrow-btn
 					appearance: none
@@ -662,6 +698,7 @@ export default {
 					margin: 0
 					outline: none
 					flex-shrink: 0
+					transition: color 0.15s ease
 
 					i, .fa
 						font-size: 14px
@@ -673,14 +710,37 @@ export default {
 						transform: rotate(0)
 
 					&:hover
-						background-color: var(--color-grey-pale, #eeeeee)
 						color: var(--color-primary-text-dark, #145a8c)
 
 					&:focus-visible
 						color: var(--color-primary-text-dark, #145a8c)
-						background-color: var(--color-grey-pale, #eeeeee)
 						outline: 2px solid var(--color-primary-text-dark, #145a8c)
 						outline-offset: -2px
+
+			.nav-link-inner
+				appearance: none
+				cursor: pointer
+				font-family: inherit
+				text-align: left
+
+				.fold-arrow
+					display: inline-flex
+					align-items: center
+					justify-content: center
+					margin-left: auto
+					flex-shrink: 0
+					width: 20px
+
+					i, .fa
+						font-size: 14px
+						margin: 0
+						color: inherit
+						transform: rotate(90deg)
+						transition: transform 0.2s
+
+				&[aria-expanded="true"] .fold-arrow
+					i, .fa
+						transform: rotate(0)
 
 			.nav-sub-list
 				display: flex
@@ -733,7 +793,7 @@ export default {
 						width: 14px
 						height: 14px
 
-					> span:last-child
+					> span:last-child:not(.notifications), > .dm-name
 						display: block
 						flex: 1 1 0
 						min-width: 0
@@ -741,6 +801,20 @@ export default {
 						overflow: hidden
 						text-overflow: ellipsis
 						white-space: nowrap
+
+					.notifications
+						margin-left: 6px
+						background-color: var(--color-primary-text-dark, #145a8c)
+						color: #ffffff
+						border-radius: 9999px
+						padding: 1px 7px
+						font-size: 11px
+						font-weight: 600
+						line-height: 1.4
+						flex-shrink: 0
+
+				&.nav-link-dm.unread > .dm-name
+					font-weight: 600
 
 				&.nav-link-add
 					font-style: italic

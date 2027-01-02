@@ -145,6 +145,12 @@ class BaseEditorView(EventPermissionRequiredMixin, TemplateView):
         if not isinstance(layout, list):
             raise ValueError(_('Invalid layout data was provided.'))
 
+        for obj in layout:
+            if isinstance(obj, dict) and 'flow_group' in obj:
+                flow_group = obj['flow_group']
+                if flow_group is not None and not isinstance(flow_group, str):
+                    raise ValueError(_('Invalid layout data was provided.'))
+
         return self._normalize_layout(layout)
 
     def _get_posted_layout_json(self):
@@ -351,7 +357,7 @@ class BaseEditorView(EventPermissionRequiredMixin, TemplateView):
         ctx['pdf'] = self.get_current_background()
         ctx['variables'] = self.get_variables()
         ctx['images'] = self.get_images()
-        ctx['layout'] = json.dumps(self.get_current_layout())
+        ctx['layout'] = self.get_current_layout()
         ctx['title'] = self.title
         ctx['locales'] = [p for p in settings.LANGUAGES if p[0] in self.request.event.settings.locales]
         return ctx

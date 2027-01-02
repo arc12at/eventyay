@@ -202,6 +202,12 @@ class Organizer(LoggedModel, TimestampedModel, RulesModelMixin, models.Model, me
 
     shred.alters_data = True
 
+    def clean_fields(self, exclude=None):
+        # A stored short form stays valid even if it was reserved after the organizer was created.
+        if self.pk and Organizer.objects.filter(pk=self.pk, slug=self.slug).exists():
+            exclude = {*(exclude or ()), 'slug'}
+        super().clean_fields(exclude=exclude)
+
     def save(self, *args, **kwargs):
         obj = super().save(*args, **kwargs)
         self.get_cache().clear()
@@ -279,12 +285,13 @@ class Organizer(LoggedModel, TimestampedModel, RulesModelMixin, models.Model, me
             )
 
     def allow_delete(self):
-        from . import Invoice, Order
+        from . import Event, Invoice, Order
 
         return (
             not Order.objects.filter(event__organizer=self).exists()
             and not Invoice.objects.filter(event__organizer=self).exists()
             and not self.devices.exists()
+            and not Event.awaiting_file_deletion().filter(organizer=self).exists()
         )
 
     @scopes_disabled()

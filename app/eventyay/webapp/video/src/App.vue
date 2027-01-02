@@ -8,12 +8,13 @@
 			.mdi.mdi-alert-octagon
 			h1 {{ $t('You opened this event on a new device or tab.') }}
 			bunt-button(@click="reload") {{ $t('Continue (disconnect other device)') }}
-		template(v-else-if="['auth.denied', 'auth.invalid_token', 'auth.missing_token', 'auth.expired_token'].includes(fatalConnectionError.code)")
+		template(v-else-if="['auth.denied', 'auth.invalid_token', 'auth.missing_token', 'auth.missing_id_or_token', 'auth.expired_token'].includes(fatalConnectionError.code)")
 			.mdi.mdi-alert-octagon
 			h1 {{ fatalAuthHeadline }}
 				br
 				small {{ fatalAuthText }}
-			bunt-button(v-if="fatalConnectionError.code != 'auth.missing_token'", @click="clearTokenAndReload") {{ fatalAuthAction }}
+			bunt-button(v-if="canRedirectToLogin", @click="redirectToLogin") {{ $t('Log in') }}
+			bunt-button(v-else-if="!['auth.missing_token', 'auth.missing_id_or_token'].includes(fatalConnectionError.code)", @click="clearTokenAndReload") {{ fatalAuthAction }}
 		template(v-else)
 			h1 {{ $t('Connection refused') }}
 		p.code {{ $t('error code:') }} {{ fatalConnectionError.code }}
@@ -39,6 +40,8 @@
 </template>
 <script>
 import { mapState } from 'vuex'
+import { getLoginRedirectUrl } from 'store'
+import { getFatalAuthDisplayCode, shouldRedirectToLogin } from 'store/loginRedirect'
 import { computed, reactive } from 'vue'
 import moment from 'lib/timetravelMoment'
 import { inferRoomType, inferType } from 'lib/room-types'
@@ -50,6 +53,7 @@ import MediaSource from 'components/MediaSource'
 import Notifications from 'components/notifications'
 import GreetingPrompt from 'components/profile/GreetingPrompt'
 import { isRoomVisibleToAttendee } from 'lib/video-providers'
+import { getSidebarArea, loadSavedSidebarState, resolveSidebarCollapsed, toggleSidebarCollapsed } from 'lib/sidebarState'
 
 const mediaModules = ['livestream.native', 'livestream.youtube', 'livestream.vimeo', 'call.bigbluebutton', 'call.janus', 'call.zoom', 'call.jitsi', 'call.loungemesh']
 const stageToolModules = ['livestream.native', 'livestream.youtube', 'livestream.vimeo', 'call.janus']
@@ -133,7 +137,7 @@ export default {
 			backgroundRoom: null,
 			leftRoomId: null,
 			previousRouteName: null,
-			sidebarCollapsed: typeof window !== 'undefined' ? localStorage.getItem('sidebarCollapsed') === '1' : false,
+			savedSidebarCollapsed: loadSavedSidebarState(),
 			showMobileSidebar: false,
 			windowHeight: null,
 			shareStarredSessions: !!window.eventyay?.showPublicly,
@@ -154,21 +158,41 @@ export default {
 			}
 			return this.fatalError?.roomId ? (this.room && this.fatalError.roomId === this.room.id ? this.fatalError : null) : this.fatalError
 		},
+		isPlatformAuthenticated() {
+			return Boolean(window.eventyay?.isAuthenticated)
+		},
+		canRedirectToLogin() {
+			return shouldRedirectToLogin({
+				errorCode: this.fatalConnectionError?.code,
+				isAuthenticated: this.isPlatformAuthenticated,
+				loginRedirectUrl: getLoginRedirectUrl(),
+			})
+		},
 		fatalAuthHeadline() {
+			const code = getFatalAuthDisplayCode({
+				errorCode: this.fatalConnectionError?.code,
+				isAuthenticated: this.isPlatformAuthenticated,
+			})
 			return {
 				'auth.denied': this.$t('Access denied'),
 				'auth.invalid_token': this.$t('Your login is invalid'),
 				'auth.missing_token': this.$t('You are not logged in'),
+				'auth.missing_id_or_token': this.$t('You are not logged in'),
 				'auth.expired_token': this.$t('Your login has expired'),
-			}[this.fatalConnectionError?.code] || this.$t('Authentication failed')
+			}[code] || this.$t('Authentication failed')
 		},
 		fatalAuthText() {
+			const code = getFatalAuthDisplayCode({
+				errorCode: this.fatalConnectionError?.code,
+				isAuthenticated: this.isPlatformAuthenticated,
+			})
 			return {
 				'auth.denied': this.$t('You do not have permission to join this event.'),
 				'auth.invalid_token': this.$t('Please log in again to continue.'),
 				'auth.missing_token': this.$t('Log in to join this event.'),
+				'auth.missing_id_or_token': this.$t('Log in to join this event.'),
 				'auth.expired_token': this.$t('Please log in again to continue.'),
-			}[this.fatalConnectionError?.code] || ''
+			}[code] || ''
 		},
 		fatalAuthAction() {
 			return this.$t('Try again')
@@ -197,6 +221,14 @@ export default {
 		},
 		isOrganizerArea() {
 			return Boolean(window.eventyay?.isOrganizerArea || this.isAdminRoute)
+		},
+		sidebarArea() {
+			// The organizer area shares its sidebar state with Home, Tickets and Talks;
+			// the attendee rooms list keeps its own.
+			return getSidebarArea(this.isAdminRoute)
+		},
+		sidebarCollapsed() {
+			return resolveSidebarCollapsed(this.sidebarArea, this.savedSidebarCollapsed[this.sidebarArea])
 		},
 		// TODO since this is used EVERYWHERE, use provide/inject?
 		modules() {
@@ -430,12 +462,7 @@ export default {
 			if (this.$mq?.below?.m) {
 				this.showMobileSidebar = !this.showMobileSidebar
 			} else {
-				this.sidebarCollapsed = !this.sidebarCollapsed
-				try {
-					localStorage.setItem('sidebarCollapsed', this.sidebarCollapsed ? '1' : '')
-				} catch (e) {
-					// ignore
-				}
+				toggleSidebarCollapsed(this.savedSidebarCollapsed, this.sidebarArea)
 			}
 		},
 		onGlobalPointerDown(event) {
@@ -444,6 +471,12 @@ export default {
 			const hamburgerEl = document.querySelector('.c-app-bar .navbar-toggle-sidebar')
 			if (sidebarEl?.contains(event.target) || hamburgerEl?.contains(event.target)) return
 			this.showMobileSidebar = false
+		},
+		redirectToLogin() {
+			const url = getLoginRedirectUrl()
+			if (url) {
+				window.location.replace(url)
+			}
 		},
 		clearTokenAndReload() {
 			try {

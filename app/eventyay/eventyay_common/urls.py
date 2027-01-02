@@ -6,6 +6,7 @@ from eventyay.control.views import organizer as organizer_control
 from eventyay.control.views import organizer_views
 from eventyay.eventyay_common.views import (
     account,
+    announcements,
     auth,
     dashboards,
     event,
@@ -162,6 +163,22 @@ urlpatterns = [
                 ),
                 path('plugins/', event.EventPlugins.as_view(), name='event.plugins'),
                 path('live/', event.EventLive.as_view(), name='event.live'),
+                path('announcements/', announcements.AnnouncementList.as_view(), name='event.announcements'),
+                path(
+                    'announcements/add',
+                    announcements.AnnouncementCreate.as_view(),
+                    name='event.announcements.add',
+                ),
+                path(
+                    'announcements/<uuid:announcement>/',
+                    announcements.AnnouncementUpdate.as_view(),
+                    name='event.announcements.edit',
+                ),
+                path(
+                    'announcements/<uuid:announcement>/state',
+                    announcements.AnnouncementStateChange.as_view(),
+                    name='event.announcements.state',
+                ),
                 path('api/', event_api.EventAPIView.as_view(), name='event.api'),
                 path('settings/clone/', event.EventCloneView.as_view(), name='event.clone'),
                 path('video-access/', event.VideoAccessAuthenticator.as_view(), name='event.create_access_to_video'),
@@ -173,7 +190,12 @@ urlpatterns = [
     path('account/', RedirectView.as_view(pattern_name='eventyay_common:account.general'), name='account'),
     path('account/general', account.GeneralSettingsView.as_view(), name='account.general'),
     path('account/email', EmailAddressManagementView.as_view(), name='account.email'),
-    path('account/notifications', account.NotificationSettingsView.as_view(), name='account.notifications'),
+    path(
+        'account/notifications',
+        account.DesktopNotificationSettingsView.as_view(),
+        name='account.notifications',
+    ),
+    path('account/email-options', account.NotificationSettingsView.as_view(), name='account.email-options'),
     path(
         'account/notification/off/<int:id>/<str:token>',
         account.NotificationFlipOffView.as_view(),

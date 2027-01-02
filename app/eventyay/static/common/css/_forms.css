@@ -413,6 +413,10 @@ input[type="number"]:not(.show-spinner) {
   padding: 0;
 }
 
+.form-image-preview.d-none + br {
+  display: none;
+}
+
 .form-image-preview {
   max-width: 180px;
   background-size: 21px 21px;
@@ -476,6 +480,30 @@ input[type="number"]:not(.show-spinner) {
     object-fit: contain;
     border-radius: 6px;
     box-shadow: var(--shadow-light);
+  }
+}
+
+[data-profile-field] {
+  overflow-wrap: anywhere;
+}
+
+.speaker-profile-actions .btn {
+  white-space: normal;
+}
+
+@media (max-width: 768px) {
+  .row.speaker-profile-actions,
+  .speaker-profile-form .row {
+    margin-inline: 0;
+  }
+
+  .speaker-profile-form [data-event-photo-controls] > .d-flex {
+    flex-wrap: wrap;
+  }
+
+  .speaker-profile-form [data-event-photo-controls] > .d-flex > :first-child {
+    min-width: 0;
+    max-width: 100%;
   }
 }
 

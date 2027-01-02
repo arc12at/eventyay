@@ -26,6 +26,30 @@ import {
 	usesHttpStreamFallback,
 } from './streamPolling'
 
+import {
+	buildLoginRedirectUrl,
+	sanitizeLoginNextHash,
+	shouldRedirectToLogin,
+} from './loginRedirect'
+
+export { sanitizeLoginNextHash }
+
+let initialLoginNextUrl = null
+
+export function setInitialLoginNextUrl(nextUrl) {
+	initialLoginNextUrl = nextUrl || null
+}
+
+export function getLoginRedirectUrl() {
+	return buildLoginRedirectUrl({
+		loginUrl: window.eventyay?.loginUrl,
+		initialNextUrl: initialLoginNextUrl,
+		pathname: window.location.pathname,
+		search: window.location.search,
+		hash: window.location.hash,
+	})
+}
+
 const CAPTION_SIZE_MIN = 12
 const CAPTION_SIZE_MAX = 18
 const CAPTION_SIZE_DEFAULT = 13
@@ -89,6 +113,8 @@ export default new Vuex.Store({
 				.filter(Boolean)
 		),
 		interpretationStreamsByRoom: {},
+		// Rooms whose chosen interpreter is not on air, so the original sound plays
+		interpretationWaitingByRoom: {},
 		youtubeTranslationsByRoom: {},
 		activeRoomSidebarTab: null,
 		roomSidebarCollapsedByRoom: {},
@@ -188,6 +214,10 @@ export default new Vuex.Store({
 				[roomId]: interpretation
 			}
 			state.youtubeTranslationsByRoom = state.interpretationStreamsByRoom
+		},
+		setInterpretationWaiting(state, {roomId, waiting}) {
+			if (!roomId || Boolean(state.interpretationWaitingByRoom[roomId]) === waiting) return
+			state.interpretationWaitingByRoom = {...state.interpretationWaitingByRoom, [roomId]: waiting}
 		},
 		updateYoutubeTransAudio(state, {roomId, youtubeTranslation}) {
 			if (!roomId) return
@@ -299,6 +329,12 @@ export default new Vuex.Store({
 				state.fatalConnectionError = null
 				state.fatalError = null
 				state.user = serverState['user.config']
+				if (state.user?.desktop_notification_scope) {
+					dispatch('notifications/setAccountScope', state.user.desktop_notification_scope)
+				}
+				if (state.user?.desktop_notification_settings) {
+					dispatch('notifications/applyAccountSettings', state.user.desktop_notification_settings)
+				}
 				// state.user.profile = {}
 				state.world = serverState['world.config'].world
 				state.permissions = serverState['world.config'].permissions
@@ -328,13 +364,28 @@ export default new Vuex.Store({
 				case 'world.unknown_world':
 				case 'auth.invalid_token':
 				case 'auth.denied':
-				case 'auth.missing_token':
 				case 'auth.expired_token':
-				case 'auth.missing_id_or_token':
 				case 'connection.replaced':
 					state.fatalConnectionError = error
 					api.close()
 					break
+				case 'auth.missing_token':
+				case 'auth.missing_id_or_token': {
+					api.close()
+					const loginRedirectUrl = getLoginRedirectUrl()
+					if (shouldRedirectToLogin({
+						errorCode: error.code,
+						isAuthenticated: Boolean(window.eventyay?.isAuthenticated),
+						inviteToken: state.inviteToken,
+						clientId: state.clientId,
+						loginRedirectUrl,
+					})) {
+						window.location.replace(loginRedirectUrl)
+						break
+					}
+					state.fatalConnectionError = error
+					break
+				}
 				case 'server.fatal': {
 					const roomId = state.activeRoom?.id ?? null
 					const errorWithContext = {...error, roomId}
@@ -357,7 +408,16 @@ export default new Vuex.Store({
 			state.reconnecting = api.reconnect() !== false
 		},
 		async updateUser({state, dispatch}, update) {
+			const revisionAtStart = state.user?.profile_revision
 			await api.call('user.update', update)
+			// Another tab published a newer account profile while this save was in flight.
+			if (
+				revisionAtStart != null &&
+				state.user?.profile_revision != null &&
+				state.user.profile_revision !== revisionAtStart
+			) {
+				return
+			}
 			for (const [key, value] of Object.entries(update)) {
 				state.user[key] = value
 			}
@@ -688,9 +748,27 @@ export default new Vuex.Store({
 			room.schedule_data = schedule_data
 		},
 		'api::user.updated'({state, dispatch}, update) {
+			if (
+				update?.profile_revision != null &&
+				state.user?.profile_revision != null &&
+				update.profile_revision < state.user.profile_revision
+			) {
+				return
+			}
+			let effectiveUpdate = update
+			if (state.user?.profile_revision != null && update?.profile_revision == null && update) {
+				const { profile, show_publicly, account_name, ...rest } = update
+				effectiveUpdate = rest
+			}
 			// Replace nested objects (e.g. profile/slides) so Vue tracks kiosk setting changes.
-			state.user = Object.assign({}, state.user, update)
-			dispatch('chat/updateUser', {id: state.user.id, update})
+			state.user = Object.assign({}, state.user, effectiveUpdate)
+			if (effectiveUpdate?.desktop_notification_scope) {
+				dispatch('notifications/setAccountScope', effectiveUpdate.desktop_notification_scope)
+			}
+			if (effectiveUpdate?.desktop_notification_settings) {
+				dispatch('notifications/applyAccountSettings', effectiveUpdate.desktop_notification_settings)
+			}
+			dispatch('chat/updateUser', {id: state.user.id, update: effectiveUpdate})
 		},
 		'api::room.viewer.added'({state}, {user}) {
 			if (!state.roomViewers) return

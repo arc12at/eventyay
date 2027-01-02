@@ -50,6 +50,7 @@ from eventyay.common.text.path import path_with_hash
 from eventyay.common.urls import EventUrls
 from eventyay.helpers.json import CustomJSONEncoder
 from eventyay.helpers.urls import build_absolute_uri
+from eventyay.person.photos import PROCESSED_PHOTO_HEADER
 from eventyay.talk_rules.person import is_administrator
 
 from ...helpers.u2f import pub_key_from_der, websafe_decode
@@ -225,7 +226,15 @@ def display_name_sort_key(prefix: str = '') -> Lower:
 
 
 # Profile keys only visible to admins (exposed via admin fields, not the public profile).
-PRIVATE_PROFILE_KEYS = frozenset({'contact_email'})
+# video_show_publicly is the account-level copy of the video visibility flag.
+# video_profile_revision is an internal monotonic counter for ordering client updates.
+# video_display_name_override keeps an organizer's name for this event across account sync.
+PRIVATE_PROFILE_KEYS = frozenset({
+    'contact_email',
+    'video_show_publicly',
+    'video_profile_revision',
+    'video_display_name_override',
+})
 
 
 def public_profile(profile):
@@ -307,6 +316,18 @@ class User(
         default=True,
         verbose_name=_('Receive notifications according to my settings below'),
         help_text=_('If turned off, you will not get any notifications.'),
+    )
+    desktop_notifications_enabled = models.BooleanField(
+        null=True,
+        blank=True,
+        default=None,
+        verbose_name=_('Enable desktop notifications'),
+    )
+    desktop_notification_sounds = models.BooleanField(
+        null=True,
+        blank=True,
+        default=None,
+        verbose_name=_('Play a sound for desktop notifications'),
     )
     notifications_token = models.CharField(max_length=255, default=generate_notifications_token)
     auth_backend = models.CharField(max_length=255, default='native')
@@ -397,6 +418,14 @@ class User(
         help_text=_('Used as your starting organization when submitting to a new event.'),
     )
     default_photo_cleared = models.BooleanField(default=False)
+    public_speaker_page = models.BooleanField(
+        default=False,
+        verbose_name=_('Publish my speaker page'),
+        help_text=_(
+            'Anyone with the link can see your name, default speaker photo, biography, job title, '
+            'organization and sessions from public event schedules.'
+        ),
+    )
     default_organizer = models.ForeignKey(
         'Organizer',
         null=True,
@@ -600,6 +629,22 @@ class User(
         else:
             return self.email
 
+    def desktop_notification_settings(self) -> dict[str, bool] | None:
+        """Return saved desktop notification settings, or None if never saved."""
+        enabled = self.desktop_notifications_enabled
+        sounds = self.desktop_notification_sounds
+        if enabled is None and sounds is None:
+            return None
+        return {
+            'notify': True if enabled is None else bool(enabled),
+            'playSounds': False if sounds is None else bool(sounds),
+        }
+
+    def desktop_notification_scope(self) -> str:
+        """Opaque, stable account identifier that keeps browser caches of these settings apart."""
+        key_salt = 'eventyay.base.models.User.desktop_notification_scope'
+        return salted_hmac(key_salt, str(self.pk), algorithm='sha256').hexdigest()[:20]
+
     def get_full_name(self) -> str:
         """
         Returns the first of the following user properties that is found to exist:
@@ -659,6 +704,7 @@ class User(
             locale=self.locale,
             user=self,
             sync_send=sync_send,
+            html_template='eventyay/email/forgot.html.jinja',
         )
 
     @property
@@ -1275,14 +1321,16 @@ the eventyay team"""
             return ''
         return self.avatar_url
 
-    def queue_profile_picture_processing(self):
+    def queue_profile_picture_processing(self, *, processed_name: str | None = None):
         """Compress a newly saved profile picture and build its thumbnails on commit."""
         # Celery task module; imported here because it imports this module.
         from eventyay.person.tasks import process_user_profile_picture
 
+        # Keep the one-argument task contract for workers from the previous release.
         user_id = self.pk
+        headers = {PROCESSED_PHOTO_HEADER: processed_name} if processed_name else {}
         transaction.on_commit(
-            lambda: process_user_profile_picture.apply_async(args=[user_id]),
+            lambda: process_user_profile_picture.apply_async(args=[user_id], headers=headers),
             robust=True,
         )
 
@@ -1413,6 +1461,38 @@ the eventyay team"""
         if include_personal_data:
             d["wikimedia_username"] = self.wikimedia_username
             d["show_publicly"] = bool(self.show_publicly)
+            # Local import: services.user imports this module.
+            from eventyay.base.services.user import (
+                account_desktop_notification_settings_for_video_user,
+                account_fullname_for_video_user,
+                account_profile_revision_for_video_user,
+                platform_user_for_video_user,
+            )
+
+            platform_user = platform_user_for_video_user(self) if self.event_id else None
+            if self.event_id and getattr(self, "_account_fullname", None) is None:
+                self._account_fullname = (platform_user.fullname or "").strip() if platform_user else ""
+            if (
+                platform_user is not None
+                and getattr(self, "_account_profile_revision", None) is None
+            ):
+                profile = platform_user.profile if isinstance(platform_user.profile, dict) else {}
+                self._account_profile_revision = int(profile.get("video_profile_revision") or 0)
+
+            d["account_name"] = account_fullname_for_video_user(self)
+            revision = account_profile_revision_for_video_user(self)
+            if revision is not None:
+                d["profile_revision"] = revision
+            desktop_settings = (
+                platform_user.desktop_notification_settings()
+                if platform_user is not None
+                else account_desktop_notification_settings_for_video_user(self)
+            )
+            if desktop_settings is not None:
+                d["desktop_notification_settings"] = desktop_settings
+            account = platform_user if self.event_id else self
+            if account is not None:
+                d["desktop_notification_scope"] = account.desktop_notification_scope()
         return d
 
     @property
@@ -1438,7 +1518,8 @@ the eventyay team"""
 
         roles = self._grant_cache["event"]
         if room:
-            roles |= self._grant_cache.get(room.id, set())
+            # Build a new set, updating the cached one would grant these roles in every room
+            return roles | self._grant_cache.get(room.id, set())
         return roles
 
     async def get_role_grants_async(self, room=None):
@@ -1447,7 +1528,8 @@ the eventyay team"""
 
         roles = self._grant_cache["event"]
         if room:
-            roles |= self._grant_cache.get(room.id, set())
+            # Build a new set, updating the cached one would grant these roles in every room
+            return roles | self._grant_cache.get(room.id, set())
         return roles
 
     def _update_membership_cache(self):
@@ -1536,6 +1618,16 @@ class ShortToken(models.Model):
         max_length=150,
     )
     long_token = models.TextField()
+    kiosk_token_id = models.CharField(max_length=200, null=True, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["event", "kiosk_token_id"],
+                name="shorttoken_event_kiosk_uid",
+            ),
+        ]
+
 
 # Staff session models (from ticketing)
 class StaffSession(models.Model):
